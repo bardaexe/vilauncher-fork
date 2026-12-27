@@ -5483,6 +5483,10 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if cfg!(target_os = "macos") && c_headers_missing(log) {
         return Some(msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again."));
     }
+    // These build scripts stop when a bundled header cannot be found (#596).
+    if has("libdeflate: no sources at ") || has("libopus: no sources at ") {
+        return Some(BUNDLED_SOURCE_MISSING);
+    }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
         return Some(PROJECT_CODE_BROKEN);
@@ -5508,7 +5512,7 @@ enum FailedBuild {
     /// The maker's release is installed instead when it has a download for this PC, whatever
     /// stopped the build. The text says why, for the log.
     TryRelease(&'static str),
-    /// The build's error is the answer: the release was already looked for.
+    /// Show the build's own error without looking for a release.
     Stop,
 }
 
@@ -5522,7 +5526,8 @@ fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]
     if broken && old_back {
         return FailedBuild::KeepOld;
     }
-    if looked_before {
+    // A restored update keeps the specific source-folder hint and the previous build.
+    if looked_before || (old_back && error == BUNDLED_SOURCE_MISSING) {
         return FailedBuild::Stop;
     }
     if broken {
@@ -5538,6 +5543,8 @@ fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]
     // installed instead too. The cause stays in the log, and is the answer without a release.
     FailedBuild::TryRelease("The build failed on this PC; its GitHub release is installed instead when it has a download for this PC.")
 }
+
+const BUNDLED_SOURCE_MISSING: &str = msg_str!("The build could not find a bundled library. Check the folder after “no sources at” in the log. If you moved the project, the build may still be looking in the old folder. Otherwise, check that your copy of the project is complete.");
 
 /// A failed build whose log shows a mistake in the project's own code (#361, #374, #379).
 const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
@@ -6087,6 +6094,32 @@ fn build_failures_with_a_known_cause_are_explained() {
         build_failure_hint(&lines("warning: unused variable: `off`")),
         None
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_missing_bundled_library_points_to_its_source_folder() {
+    for diagnostic in [
+        "libdeflate: no sources at third-party/libdeflate-1.27 (set LARP_DEFLATE_SRC)",
+        "libopus: no sources at third-party/opus-1.5.2",
+    ] {
+        let mut log = vec![
+            "error: failed to run custom build command for a project crate".to_owned(),
+            "thread 'main' panicked at crates/audio/build.rs:1:1".to_owned(),
+            format!("  {diagnostic}"),
+        ];
+        let hint = build_failure_hint(&log).unwrap();
+        assert!(hint.contains("no sources at"), "{hint}");
+        assert!(matches!(
+            failed_build(hint, false, false, &log),
+            FailedBuild::TryRelease(_)
+        ));
+        // An update already put the earlier build back. Keep it and show the specific hint.
+        assert_eq!(failed_build(hint, true, false, &log), FailedBuild::Stop);
+        log.push("There is not enough space on the disk. (os error 112)".to_owned());
+        assert!(build_failure_hint(&log).unwrap().contains("drive is full"));
+    }
+    assert_eq!(build_failure_hint(&["no sources at all".to_owned()]), None);
 }
 
 #[cfg(test)]
