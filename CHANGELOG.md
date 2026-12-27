@@ -19,6 +19,7 @@ The release notes for each tag are taken from the section for that version.
 - **A project's own launcher in the game page's menu:** *Open* / *Get* the project's own launcher (Vesper's VesperLauncher, XSEmu's) was only in the sidebar's right-click menu. The ⋮ menu on the game page now has it too.
 - **Long builds no longer look stalled:** while Cargo compiles the last crate it prints nothing for minutes, so the log now says "still compiling" every minute with the time since Cargo last printed anything.
 - **"no port set" on the Mods tab:** this Keystone warning is for people who start the game from Keystone. VILauncher gives it the build's folder at each start, so the tab no longer shows it.
+- **Clancy stops at Play with "no replacement shaders" (#590):** the launcher now starts `clancy.exe` with its own launch profile, which names the folder its build compiled the shaders into.
 
 ## 2.5.5
 
