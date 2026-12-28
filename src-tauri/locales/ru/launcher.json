@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name} лежит в папке модов {build} и будет конфликтовать с {name}. Сначала отложите его.",
   "That program is not running any more.": "Эта программа больше не запущена.",
   "Tracking ended": "Отслеживание завершено",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "Отслеживание запущенной программы: «Остановить» завершает отслеживание, программа продолжает работать"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "Отслеживание запущенной программы: «Остановить» завершает отслеживание, программа продолжает работать",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "Вспомогательные программы Git не смогли запуститься (сбой fork, 0xC0000142), поэтому загрузка остановлена. Это Windows отказывается запускать новые программы, а не проект: обычно антивирус, проверяющий каждую новую программу, или слишком много запущенных программ. Закройте другие программы или перезапустите Windows, разрешите в антивирусе папку Git и папку установки лаунчера, затем попробуйте снова."
 }

@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name} 在 {build} 的模組資料夾中，會與 {name} 衝突。請先把它移開。",
   "That program is not running any more.": "該程式已不在執行。",
   "Tracking ended": "追蹤已結束",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "正在追蹤執行中的程式：停止會結束追蹤，程式仍會繼續執行"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "正在追蹤執行中的程式：停止會結束追蹤，程式仍會繼續執行",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "Git 的輔助程式無法啟動（fork 失敗，0xC0000142），因此下載已停止。這是 Windows 拒絕啟動更多程式，而不是專案的問題：通常是會檢查每個新程式的防毒軟體，或執行中的程式太多。請關閉其他程式或重新啟動 Windows，在防毒軟體中允許 Git 的資料夾和啟動器的安裝資料夾，然後再試一次。"
 }

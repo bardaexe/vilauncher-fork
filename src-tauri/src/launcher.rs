@@ -11643,6 +11643,21 @@ fn run_download_with(
                 }
                 return Err(msg_str!("The download failed because the connection's security certificate could not be checked. This usually means an antivirus, a firewall or a proxy (at work or school) checks secure connections. Turn off its HTTPS or SSL scanning for a moment, or use another network, then try again.").to_owned());
             }
+            // #581: Windows' own TLS (schannel) failed the handshake itself. Tried once more
+            // with git's OpenSSL, for the rest of the session.
+            Err(_) if tools::schannel_handshake_failed(&lines) && tools::use_openssl_backend() => {
+                job.lock().unwrap().log.push(
+                    "Windows' secure connection (schannel) failed the handshake; trying again with Git's own (OpenSSL).".to_owned(),
+                );
+                ctx.request_repaint();
+                before_retry();
+                tries -= 1;
+                continue;
+            }
+            // #597: Git for Windows' shell could not start its programs.
+            Err(_) if tools::fork_failed(&lines) => {
+                return Err(msg_str!("Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.").to_owned());
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };

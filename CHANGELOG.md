@@ -25,6 +25,9 @@ VILauncher 2.5.6: projects can start their own launcher from Play, projects on G
 - **Proton and other host tools from the AppImage:** the Linux AppImage no longer passes its own Python paths (`PYTHONPATH`, `PYTHONHOME`) to programs it starts, so Proton's Python finds its standard library again (#593). Thanks to timorjay (#594).
 - **Long builds no longer look stalled:** while Cargo compiles the last crate it prints nothing for minutes, so the log now says "still compiling" every minute with the time since Cargo last printed anything.
 - **"no port set" on the Mods tab:** this Keystone warning is for people who start the game from Keystone. VILauncher gives it the build's folder at each start, so the tab no longer shows it.
+- **Set up › Install tools did nothing visible when it failed (#599):** the dialog now shows the failure and the last lines of its log, with Copy, instead of going back to the list of missing tools. Its Install button also waits while a project is building, when it used to do nothing.
+- **Downloads that stop in Windows' secure handshake (#581):** when Windows' own TLS (schannel) fails with `SEC_E_INVALID_TOKEN`, the download is tried again with Git's own (OpenSSL), for the rest of the session.
+- **Git could not start its helper programs (#597):** a download that stops on Git for Windows' `fork` failures (`0xC0000142`) now says Windows refused to start more programs (usually an antivirus, or too many running) and what to try, instead of only git's exit code.
 - **Clancy stops at Play with "no replacement shaders" (#590):** the launcher now starts `clancy.exe` with its own launch profile, which names the folder its build compiled the shaders into.
 
 ## 2.5.5

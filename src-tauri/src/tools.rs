@@ -253,10 +253,51 @@ pub fn git() -> Command {
     // opens a sign-in window. Git fails at once instead, and the download says why.
     c.env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never");
-    if SYSTEM_CERTIFICATES.load(std::sync::atomic::Ordering::Relaxed) {
+    if OPENSSL_BACKEND.load(std::sync::atomic::Ordering::Relaxed) {
+        c.args(GIT_OPENSSL);
+    } else if SYSTEM_CERTIFICATES.load(std::sync::atomic::Ordering::Relaxed) {
         c.args(platform::git_system_certificates());
     }
     c
+}
+
+/// Git's own TLS (OpenSSL), in place of Windows' (schannel): see [`use_openssl_backend`].
+const GIT_OPENSSL: [&str; 2] = ["-c", "http.sslBackend=openssl"];
+
+/// Whether git uses its OpenSSL backend for the rest of this session (see
+/// [`use_openssl_backend`]).
+static OPENSSL_BACKEND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Makes every later [`git`] use OpenSSL for secure connections, after Windows' own backend
+/// (schannel) failed the handshake itself (#581: "SEC_E_INVALID_TOKEN"), as an antivirus or
+/// proxy that inspects connections, or a server schannel does not get along with, can make it.
+/// `true` when this switched it on now; `false` when it was on already or the system has no
+/// such choice (git on macOS and Linux has no schannel).
+pub fn use_openssl_backend() -> bool {
+    cfg!(windows) && !OPENSSL_BACKEND.swap(true, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether a failed git download stopped in schannel's handshake (#581), not on a certificate
+/// (that is [`certificate_problem`], read first).
+pub fn schannel_handshake_failed<S: AsRef<str>>(lines: &[S]) -> bool {
+    const NEEDLES: [&str; 2] = ["sec_e_invalid_token", "sec_e_illegal_message"];
+    lines.iter().any(|line| {
+        let line = line.as_ref().to_ascii_lowercase();
+        line.contains("schannel") && NEEDLES.iter().any(|needle| line.contains(needle))
+    })
+}
+
+/// Whether git's shell helpers (git-submodule and the like, under Git for Windows' MSYS) could
+/// not start their programs (#597): "fork: retry: Resource temporarily unavailable", "died
+/// unexpectedly ... 0xC0000142". Windows refused new programs: an antivirus that checks each
+/// one, or too many running. Trying again at once does not help.
+pub fn fork_failed<S: AsRef<str>>(lines: &[S]) -> bool {
+    lines.iter().any(|line| {
+        let line = line.as_ref().to_ascii_lowercase();
+        line.contains("fork: resource temporarily unavailable")
+            || line.contains("fork: retry: resource temporarily unavailable")
+            || (line.contains("dofork") && line.contains("died unexpectedly"))
+    })
 }
 
 /// The arguments every [`git`] command starts with: trust the folder it works in.
@@ -878,6 +919,35 @@ mod tests {
         // (A test that switched on the system's certificates adds its two arguments after.)
         assert_eq!(args[..2], ["-c", "safe.directory=*"]);
         assert_eq!(args.last().map(String::as_str), Some("status"));
+    }
+
+    #[test]
+    fn a_failed_schannel_handshake_is_told_apart() {
+        // #581: Windows' own TLS failing the handshake, not a certificate.
+        let lines = [
+            "Cloning into '<private>\\repos\\trustno1-coder_VIctory-NVIDIA'...",
+            "fatal: unable to access 'https://git.gtahub.st/github/trustno1-coder--VIctory-NVIDIA/': schannel: next InitializeSecurityContext failed: SEC_E_INVALID_TOKEN (0x80090308) - The token supplied to the function is invalid",
+        ];
+        assert!(super::schannel_handshake_failed(&lines));
+        assert!(!super::certificate_problem(&lines));
+        assert!(!super::schannel_handshake_failed(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': schannel: failed to receive handshake, SSL/TLS connection failed",
+        ]));
+    }
+
+    #[test]
+    fn a_shell_that_cannot_start_programs_is_told_apart() {
+        // #597: git-submodule under Git for Windows, out of programs it may start.
+        assert!(super::fork_failed(&[
+            "C:/Program Files/Git/ucrt64/libexec/git-core\\git-submodule: fork: retry: Resource temporarily unavailable",
+            "3139109 [main] sh 1854 dofork: child -1 - forked process 31048 died unexpectedly, retry 0, exit code 0xC0000142, errno 11",
+        ]));
+        assert!(super::fork_failed(&[
+            "C:/Program Files/Git/ucrt64/libexec/git-core\\git-submodule: fork: Resource temporarily unavailable",
+        ]));
+        assert!(!super::fork_failed(&[
+            "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com",
+        ]));
     }
 
     #[test]

@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name} jest w folderze modów {build} i gryzłby się z {name}. Najpierw go odłóż.",
   "That program is not running any more.": "Ten program już nie działa.",
   "Tracking ended": "Śledzenie zakończone",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "Śledzenie uruchomionego programu: Zatrzymaj kończy śledzenie, program działa dalej"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "Śledzenie uruchomionego programu: Zatrzymaj kończy śledzenie, program działa dalej",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "Programy pomocnicze Gita nie mogły się uruchomić (fork nie powiódł się, 0xC0000142), więc pobieranie zostało przerwane. To Windows odmawia uruchomienia kolejnych programów, nie projekt: zwykle antywirus sprawdzający każdy nowy program albo zbyt wiele uruchomionych programów. Zamknij inne programy lub uruchom ponownie Windows, zezwól w antywirusie na folder Gita i folder instalacji launchera, a potem spróbuj ponownie."
 }

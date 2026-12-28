@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name} está na pasta de mods do {build} e entraria em conflito com o {name}. Deixe-o de lado primeiro.",
   "That program is not running any more.": "Esse programa não está mais em execução.",
   "Tracking ended": "Acompanhamento encerrado",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "Acompanhando um programa em execução: Parar encerra o acompanhamento, o programa continua aberto"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "Acompanhando um programa em execução: Parar encerra o acompanhamento, o programa continua aberto",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "Os programas auxiliares do Git não puderam iniciar (fork falhou, 0xC0000142), então o download parou. É o Windows recusando iniciar mais programas, não o projeto: geralmente um antivírus que verifica cada programa novo, ou programas demais abertos. Feche outros programas ou reinicie o Windows, permita a pasta do Git e a pasta de instalação do launcher no seu antivírus e tente de novo."
 }

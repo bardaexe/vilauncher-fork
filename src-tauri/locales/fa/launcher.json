@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name} در پوشه مادهای {build} است و با {name} تداخل دارد. اول آن را کنار بگذارید.",
   "That program is not running any more.": "این برنامه دیگر در حال اجرا نیست.",
   "Tracking ended": "ردیابی پایان یافت",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "ردیابی برنامهٔ در حال اجرا: توقف فقط ردیابی را پایان می‌دهد و برنامه ادامه می‌دهد"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "ردیابی برنامهٔ در حال اجرا: توقف فقط ردیابی را پایان می‌دهد و برنامه ادامه می‌دهد",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "برنامه‌های کمکی Git اجرا نشدند (fork ناموفق بود، 0xC0000142)، بنابراین دانلود متوقف شد. این Windows است که از اجرای برنامه‌های بیشتر خودداری می‌کند، نه پروژه: معمولاً یک آنتی‌ویروس که هر برنامهٔ تازه را بررسی می‌کند، یا برنامه‌های باز زیاد. برنامه‌های دیگر را ببندید یا Windows را دوباره راه‌اندازی کنید، پوشهٔ Git و پوشهٔ نصب لانچر را در آنتی‌ویروس مجاز کنید و دوباره امتحان کنید."
 }

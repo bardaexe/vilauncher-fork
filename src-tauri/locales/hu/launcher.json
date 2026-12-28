@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "A(z) {other_name} a(z) {build} modmappájában van, és ütközne a(z) {name} klienssel. Előbb tegye félre.",
   "That program is not running any more.": "Ez a program már nem fut.",
   "Tracking ended": "A követés véget ért",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "Futó program követése: a Leállítás a követést fejezi be, a program tovább fut"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "Futó program követése: a Leállítás a követést fejezi be, a program tovább fut",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "A Git segédprogramjai nem tudtak elindulni (a fork sikertelen, 0xC0000142), ezért a letöltés leállt. Ez a Windows, amely nem enged több programot elindítani, nem a projekt: többnyire egy vírusirtó, amely minden új programot ellenőriz, vagy túl sok futó program. Zárjon be más programokat vagy indítsa újra a Windowst, engedélyezze a Git mappáját és a launcher telepítési mappáját a vírusirtóban, majd próbálja újra."
 }

@@ -557,5 +557,6 @@
   "{other_name} is in {build}'s mods folder and would fight {name}. Set it aside first.": "{other_name}, {build} mod klasöründe ve {name} ile çakışır. Önce onu kenara alın.",
   "That program is not running any more.": "Bu program artık çalışmıyor.",
   "Tracking ended": "İzleme sona erdi",
-  "Tracking a running program: Stop ends the tracking, it keeps running": "Çalışan program izleniyor: Durdur izlemeyi bitirir, program çalışmaya devam eder"
+  "Tracking a running program: Stop ends the tracking, it keeps running": "Çalışan program izleniyor: Durdur izlemeyi bitirir, program çalışmaya devam eder",
+  "Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.": "Git'in yardımcı programları başlatılamadı (fork başarısız, 0xC0000142), bu yüzden indirme durdu. Daha fazla program başlatmayı reddeden proje değil Windows: genellikle her yeni programı denetleyen bir antivirüs ya da çok fazla açık program. Diğer programları kapatın veya Windows'u yeniden başlatın, antivirüsünüzde Git klasörüne ve başlatıcının kurulum klasörüne izin verin, sonra yeniden deneyin."
 }
