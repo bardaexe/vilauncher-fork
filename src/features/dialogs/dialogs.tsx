@@ -12,7 +12,7 @@ import { startPlay } from "@/features/library/primary-action"
 import { UpdateWarningDialog } from "@/features/library/update-button"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
-import { pickFile, pickFolder, probeLink, saveFile } from "@/lib/api"
+import { copyText, getBackend, pickFile, pickFolder, probeLink, saveFile } from "@/lib/api"
 import { hideHome } from "@/lib/format"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { DownloadFile, LinkProbe, PlayChoice, PlayNext, RunningProgram, RunningPrograms, SaveOption, SavesList } from "@/lib/types"
@@ -42,6 +42,7 @@ export function Dialogs() {
       {dialog?.kind === "saves" && <SavesDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "track" && <TrackDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "presets" && <PresetsDialog repo={dialog.repo} choice={dialog.choice} onClose={close} />}
+      {dialog?.kind === "download_launcher" && <DownloadLauncherDialog repo={dialog.repo} name={dialog.name} onClose={close} />}
       <MoveDialog />
       <ImportErrorDialog />
       <NoticeDialog />
@@ -410,6 +411,22 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
   const snap = useStore((s) => s.snap)!
   const alias = useAlias()
+  // #599: Install here runs a job of no project's, so its failure and log showed nowhere.
+  const [toolsPressed, setToolsPressed] = useState(false)
+  const toolsFailed = toolsPressed && !snap.job.running && !snap.job.repo && snap.job.failed && !!snap.tools && !snap.tools.ready
+  const [toolsLog, setToolsLog] = useState<string[]>([])
+  useEffect(() => {
+    if (!toolsFailed) {
+      setToolsLog([])
+      return
+    }
+    let cancelled = false
+    void getBackend().then(async (b) => {
+      const view = await b.log(0)
+      if (!cancelled) setToolsLog(view.lines)
+    })
+    return () => { cancelled = true }
+  }, [toolsFailed, snap.job.generation])
   const p = allProjects(snap).find((q) => q.repo === repo)
   if (!p) return null
   const tools = snap.tools
@@ -449,14 +466,31 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
             n={1}
             done={toolsOk}
             title={t("dialogs.setup.tools.title")}
-            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy ? snap.job.stage : t(snap.brand.platform === "macos" ? "dialogs.setup.tools.missingMac" : snap.brand.platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
+            detail={!tools ? t("dialogs.setup.tools.checking") : tools.ready ? t("dialogs.setup.tools.ready") : toolsBusy || toolsFailed ? snap.job.stage : t(snap.brand.platform === "macos" ? "dialogs.setup.tools.missingMac" : snap.brand.platform === "linux" ? "dialogs.setup.tools.missingLinux" : "dialogs.setup.tools.missing", { tools: formatList(tools.missing) })}
           >
             {tools && !tools.ready && (
-              <Button size="sm" disabled={snap.job.running} onClick={() => void run({ type: "install_tools" })}>
+              <Button
+                size="sm"
+                disabled={snap.job.running || snap.active_builds > 0}
+                onClick={() => {
+                  setToolsPressed(true)
+                  void run({ type: "install_tools" })
+                }}
+              >
                 {toolsBusy ? <Spinner className="text-white" /> : <Download />} {toolsBusy ? t("dialogs.setup.tools.installing") : t("common.install")}
               </Button>
             )}
+            {toolsFailed && toolsLog.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => void copyText(toolsLog.join("\n")).then(() => toast.success(t("library.activity.logCopied")))}>
+                {t("common.copy")}
+              </Button>
+            )}
           </Step>
+        )}
+        {toolsFailed && toolsLog.length > 0 && (
+          <pre className="max-h-32 overflow-auto rounded-lg border border-line bg-fill-1 p-3 font-mono text-caption whitespace-pre-wrap text-fg-3">
+            {toolsLog.slice(-8).map(hideHome).join("\n")}
+          </pre>
         )}
         {needFiles && (
           <Step
@@ -516,6 +550,7 @@ function PresetsDialog({ repo, choice, onClose }: { repo: string; choice: PlayCh
               const next = await run<PlayNext>({ type: "confirm_preset", repo, index: picked })
               if (!next) return
               if (next.next === "saves") open({ kind: "saves", repo })
+              else if (next.next === "download_launcher") open({ kind: "download_launcher", repo, name: next.name })
               else onClose()
             }}
           >
@@ -531,6 +566,34 @@ function PresetsDialog({ repo, choice, onClose }: { repo: string; choice: PlayCh
           return <Choice key={i} selected={picked === index} onSelect={() => setPicked(index)} title={r.title} detail={r.detail} />
         })}
       </div>
+    </Dialog>
+  )
+}
+
+function DownloadLauncherDialog({ repo, name, onClose }: { repo: string; name: string; onClose(): void }) {
+  const t = useT()
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("dialogs.downloadLauncher.title", { name })}
+      description={t("dialogs.downloadLauncher.description")}
+      footer={
+        <>
+          <Button
+            variant="primary"
+            onClick={() => {
+              onClose()
+              void run({ type: "open_own_launcher", repo })
+            }}
+          >
+            <Download /> {t("dialogs.downloadLauncher.confirm")}
+          </Button>
+          <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
+        </>
+      }
+    >
+      <p className="text-body text-fg-2">{t("dialogs.downloadLauncher.body", { name })}</p>
     </Dialog>
   )
 }

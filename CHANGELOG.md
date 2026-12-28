@@ -2,14 +2,33 @@
 
 The release notes for each tag are taken from the section for that version.
 
-## Unreleased
+## 2.5.6
+
+VILauncher 2.5.6: projects can start their own launcher from Play, projects on Gitea and Forgejo sites show their pictures and get readable folders, Keystone 0.3.0 loads mods on larp and larp-more-better, and build failures on Linux name their real cause more often. Thanks to ash-development and timorjay for most of this release.
+
+### Added
+- **Play can start a project's own launcher:** for a project that ships one (Vesper's VesperLauncher, XSEmu's), a switch on the game's Launch tab makes Play open that launcher instead of starting the game directly. It is saved per project and off by default. If the launcher is not on the PC yet, Play asks before downloading it.
 
 ### Changed
+- **Pictures for projects on Gitea and Forgejo sites:** a project whose source is on another site (git.vodka.build, git.gay, git.gtahub.st and the like) now shows its account's picture in the sidebar, the game page and the Mods tab, as GitHub projects do, instead of the generic icon. The window may now load pictures from any HTTPS site.
+- **"Share this session?" can be dismissed:** the notification now shows a small X on hover, so it can be closed without choosing Share or Never ask.
+- **A project whose launcher comes only in its release installs from it:** when a project's source has a launcher app of its own (a `launcher` folder with a Tauri app) that a build from source never makes, and its release ships the launcher only inside the portable Windows ZIP (VODKA, Absinth), Install now uses that ZIP, so Play starts the project's launcher. If the release has no download for this PC, the build goes on as before. Projects whose release has a launcher file of its own (Vesper) are unchanged. The ZIP is also offered as the project's own launcher in its menu, and is unpacked into the project's own folder.
 - **Keystone 0.3.0:** the Mods tab offers the update to anyone on an older Keystone. 0.3.0 loads mods on larp and larp-more-better, which 0.2.0 started without any mods and without saying so. VODKA keeps working with 0.2.0.
 - **Play says when a build loads no mods:** the log now shows Keystone's warning that a build can't load mods, and says when a build closed without ever loading Keystone.
+- **Readable folders for projects added by URL:** a project added from a git URL is now cloned into a folder named after its site, owner and repository (`git.gtahub.st_owner_name`) instead of a `git-<hash>` folder. Projects already cloned under the old name keep it.
+- **A tracked program is remembered:** once a program has been tracked for a project (by hand or from the "track it?" offer), later scans look for that program first. Only a program that runs from the project's own folder is remembered. Thanks to ash-development (#584).
 
 ### Fixed
+- **A project's own launcher in the game page's menu:** *Open* / *Get* the project's own launcher (Vesper's VesperLauncher, XSEmu's) was only in the sidebar's right-click menu. The ⋮ menu on the game page now has it too.
+- **Linux builds that fail on MinGW's missing `__try`:** the launcher now names that cause, ahead of the "no dxc" message; installing dxc would not have fixed it (#578). Thanks to ash-development (#586).
+- **"no sources at …" for libdeflate and libopus:** instead of saying only the maker can fix the build, the launcher asks you to compare the logged folder with the project's current one (a moved checkout causes this too) (#596). Thanks to timorjay (#598).
+- **Proton and other host tools from the AppImage:** the Linux AppImage no longer passes its own Python paths (`PYTHONPATH`, `PYTHONHOME`) to programs it starts, so Proton's Python finds its standard library again (#593). Thanks to timorjay (#594).
+- **Long builds no longer look stalled:** while Cargo compiles the last crate it prints nothing for minutes, so the log now says "still compiling" every minute with the time since Cargo last printed anything.
 - **"no port set" on the Mods tab:** this Keystone warning is for people who start the game from Keystone. VILauncher gives it the build's folder at each start, so the tab no longer shows it.
+- **Set up › Install tools did nothing visible when it failed (#599):** the dialog now shows the failure and the last lines of its log, with Copy, instead of going back to the list of missing tools. Its Install button also waits while a project is building, when it used to do nothing.
+- **Downloads that stop in Windows' secure handshake (#581):** when Windows' own TLS (schannel) fails with `SEC_E_INVALID_TOKEN`, the download is tried again with Git's own (OpenSSL), for the rest of the session.
+- **Git could not start its helper programs (#597):** a download that stops on Git for Windows' `fork` failures (`0xC0000142`) now says Windows refused to start more programs (usually an antivirus, or too many running) and what to try, instead of only git's exit code.
+- **Clancy stops at Play with "no replacement shaders" (#590):** the launcher now starts `clancy.exe` with its own launch profile, which names the folder its build compiled the shaders into.
 
 ## 2.5.5
 

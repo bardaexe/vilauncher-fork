@@ -266,6 +266,10 @@ pub(crate) struct Saved {
     /// Off: the launcher does not look for installed games running without it (detect.rs).
     /// Stored the other way round so a settings file from before has it on.
     skip_run_detection: bool,
+    /// The program last detected or tracked for a build, by project key (detect.rs): future scans
+    /// look for this program for that build before falling back to `project_exe`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    tracked_programs: std::collections::BTreeMap<String, PathBuf>,
     /// Count the time the player is away from the keyboard, the mouse and the pad as playtime.
     /// Off by default: after `IDLE_CUTOFF_SECONDS` without input the playtime clock stops.
     keep_idle_time: bool,
@@ -437,6 +441,9 @@ pub(crate) struct ProjectLaunch {
     /// launcher then does not send those settings on each start (they would overwrite F1).
     #[serde(default)]
     keep_game_settings: bool,
+    /// Play starts the project's own launcher instead of starting the game directly.
+    #[serde(default)]
+    play_opens_own_launcher: bool,
     /// Add-ons turned on for this project, with what turning them off puts back (addons.rs).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     addons: std::collections::BTreeMap<String, crate::addons::Applied>,
@@ -1462,14 +1469,57 @@ fn project_key(repo: &str) -> String {
 
 pub(crate) fn slug(repo: &str) -> String {
     if repo.contains("://") {
-        let hash = ring::digest::digest(&ring::digest::SHA256, repo.as_bytes());
-        let hex: String = hash.as_ref()[..16]
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        return format!("git-{hex}");
+        let legacy = legacy_url_slug(repo);
+        // A clone made before folders were named for their repo keeps its hashed folder.
+        let workspace = workspace();
+        if workspace.join("repos").join(&legacy).exists()
+            || workspace.join("target").join(&legacy).exists()
+        {
+            return legacy;
+        }
+        return readable_url_slug(repo).unwrap_or(legacy);
     }
     repo.replace('/', "_")
+}
+
+fn legacy_url_slug(repo: &str) -> String {
+    let hash = ring::digest::digest(&ring::digest::SHA256, repo.as_bytes());
+    let hex: String = hash.as_ref()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("git-{hex}")
+}
+
+/// `https://git.gay/gta/absynth.git` -> `git.gay_gta_absynth`: host, owner and name, so the
+/// folder says what it holds. None when the URL has no such path.
+fn readable_url_slug(repo: &str) -> Option<String> {
+    let rest = repo.split_once("://")?.1;
+    let rest = rest.split(['?', '#']).next()?;
+    let rest = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
+    let mut parts = rest.trim_end_matches('/').split('/');
+    let host = parts.next()?.split(':').next()?;
+    let path: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
+    if host.is_empty() || path.len() < 2 {
+        return None;
+    }
+    let mut segments = vec![host.to_owned()];
+    segments.extend(path.iter().map(|part| part.to_string()));
+    if let Some(last) = segments.last_mut() {
+        *last = last.strip_suffix(".git").unwrap_or(last).to_owned();
+    }
+    let slug: String = segments
+        .join("_")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    (!slug.starts_with('.') && !slug.ends_with('.') && !slug.contains("..")).then_some(slug)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1860,6 +1910,35 @@ fn launcher_name(file: &str) -> String {
     cut.map_or(stem.clone(), |at| stem[..at].to_owned())
 }
 
+/// The name of a launcher found in a release: its file's, or the project's own name for the
+/// project's ZIP that holds it (`absinth-win64.zip` is "absinth launcher").
+fn release_launcher_name(file: &str, p: &Project) -> String {
+    if own_launcher::is_launcher_name(file) {
+        launcher_name(file)
+    } else {
+        format!("{} launcher", p.name)
+    }
+}
+
+/// Why a project whose source has a launcher app of its own is installed from its release
+/// instead of built: a build from source never makes that launcher, and the release ships it
+/// only inside the project's portable ZIP (VODKA's, Absinth's), so Play there starts the
+/// launcher. None when the source has no such app, the release has a launcher file of its own
+/// (Vesper's, opened from the project's menu), or the release cannot be read: the build goes on.
+fn launcher_only_in_release(p: &Project, source: &Path) -> Option<String> {
+    if p.off_github() || !own_launcher::has_source_app(source) {
+        return None;
+    }
+    let repo = release::github_repo(&p.repo)?;
+    let latest = release::latest(&repo).ok().flatten()?;
+    let asset = own_launcher::in_release(&latest.assets, None, true)
+        .filter(|asset| !own_launcher::is_launcher_name(&asset.name))?;
+    Some(format!(
+        "its launcher app is not made by a build from source; it comes in the maker's release ({})",
+        asset.name
+    ))
+}
+
 /// The installed project's own launcher: on this PC, else in its latest release (not looked
 /// for online when the project was taken down).
 fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
@@ -1878,9 +1957,10 @@ fn own_launcher_of(p: &Project) -> Option<OwnLauncher> {
     let repo = release::github_repo(&p.repo)?;
     let latest = release::latest(&repo).ok().flatten()?;
     let installed_from = release::read(&target).map(|record| record.asset);
-    let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref())?;
+    let source_app = own_launcher::has_source_app(&repo_dir(&p.repo));
+    let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref(), source_app)?;
     Some(OwnLauncher {
-        name: launcher_name(&asset.name),
+        name: release_launcher_name(&asset.name, p),
         ready: false,
     })
 }
@@ -1899,7 +1979,9 @@ fn open_own_launcher(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<()
         match release::latest(&repo) {
             Ok(Some(latest)) => {
                 let installed_from = release::read(&target).map(|record| record.asset);
-                let asset = own_launcher::in_release(&latest.assets, installed_from.as_deref());
+                let source_app = own_launcher::has_source_app(&repo_dir(&p.repo));
+                let asset =
+                    own_launcher::in_release(&latest.assets, installed_from.as_deref(), source_app);
                 // A launcher the project installed itself is used as it is; one fetched from
                 // an older release is fetched again.
                 let stale = own_launcher::fetched_tag(&target).is_some_and(|tag| tag != latest.tag);
@@ -4326,7 +4408,7 @@ fn install(
     let unbuildable = if p.is_source_archive() || downloaded.is_some() {
         None
     } else {
-        release::unbuildable(&dir)
+        release::unbuildable(&dir).or_else(|| launcher_only_in_release(p, &dir))
     };
     if let Some(why) = &unbuildable {
         job.lock()
@@ -5473,6 +5555,11 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     if shader_source_refused(log) {
         return Some(msg_str!("The project's own shader code (its .hlsl files) did not compile. The shader compiler on this PC (dxc, from the Windows SDK) refused it: this is a problem in the project's code, which the launcher cannot change. Tell the project's makers, and press Update once they have fixed it."));
     }
+    // The project's C code uses MSVC's structured exception handling (`__try`), which MinGW
+    // (the Linux cross-build) cannot compile (#578). Before the dxc hint: a dxc would not help.
+    if mingw_seh_unsupported(log) {
+        return Some(msg_str!("This project's C code uses Microsoft's own error handling (__try), which the MinGW compiler the launcher uses on Linux cannot build, so it cannot be built on this PC. Installing dxc would not change that. Use a release made for this PC, or install it on a Windows PC."));
+    }
     // The project's build compiles its shaders with dxc, and this PC has none (#422: larp on
     // Linux, where no Windows SDK brings it).
     if shader_compiler_missing(log) {
@@ -5482,6 +5569,10 @@ fn build_failure_hint(log: &[String]) -> Option<&'static str> {
     // system header (#450: blake3, "'assert.h' file not found").
     if cfg!(target_os = "macos") && c_headers_missing(log) {
         return Some(msg_str!("The C compiler could not find macOS's C headers (such as assert.h), so a library the project uses could not be built. The Xcode Command Line Tools are missing or incomplete, which can happen after a macOS update. In Terminal run xcode-select --install; if it says they are already installed, install the Command Line Tools update that System Settings › General › Software Update offers. Then press Install again."));
+    }
+    // These build scripts stop when a bundled header cannot be found (#596).
+    if has("libdeflate: no sources at ") || has("libopus: no sources at ") {
+        return Some(BUNDLED_SOURCE_MISSING);
     }
     // Last, as the causes on this PC above come first: the project's own code.
     if project_code_broken(log) {
@@ -5508,7 +5599,7 @@ enum FailedBuild {
     /// The maker's release is installed instead when it has a download for this PC, whatever
     /// stopped the build. The text says why, for the log.
     TryRelease(&'static str),
-    /// The build's error is the answer: the release was already looked for.
+    /// Show the build's own error without looking for a release.
     Stop,
 }
 
@@ -5522,7 +5613,8 @@ fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]
     if broken && old_back {
         return FailedBuild::KeepOld;
     }
-    if looked_before {
+    // A restored update keeps the specific source-folder hint and the previous build.
+    if looked_before || (old_back && error == BUNDLED_SOURCE_MISSING) {
         return FailedBuild::Stop;
     }
     if broken {
@@ -5538,6 +5630,8 @@ fn failed_build(error: &str, old_back: bool, looked_before: bool, log: &[String]
     // installed instead too. The cause stays in the log, and is the answer without a release.
     FailedBuild::TryRelease("The build failed on this PC; its GitHub release is installed instead when it has a download for this PC.")
 }
+
+const BUNDLED_SOURCE_MISSING: &str = msg_str!("The build could not find a bundled library. Check the folder after “no sources at” in the log. If you moved the project, the build may still be looking in the old folder. Otherwise, check that your copy of the project is complete.");
 
 /// A failed build whose log shows a mistake in the project's own code (#361, #374, #379).
 const PROJECT_CODE_BROKEN: &str = msg_str!("This project's own code does not build right now. The build stopped on a mistake in the project itself, not on something missing from this PC, so only the project's maker can fix it. Try again after the project's next update, or pick another project.");
@@ -5592,6 +5686,14 @@ fn a_missing_c_standard_header_is_found() {
 fn shader_compiler_missing(log: &[String]) -> bool {
     log.iter()
         .any(|line| line.contains("did not start") && line.contains("name the compiler in DXC"))
+}
+
+/// Whether a MinGW gcc stopped at MSVC's `__try` / `__except` (#578: larp-gpu's guard.c).
+fn mingw_seh_unsupported(log: &[String]) -> bool {
+    log.iter().any(|line| {
+        (line.contains("'__try' undeclared") || line.contains("'__except' undeclared"))
+            && line.contains("error")
+    })
 }
 
 fn project_code_broken(log: &[String]) -> bool {
@@ -6064,6 +6166,9 @@ fn build_failures_with_a_known_cause_are_explained() {
     // #422: larp's build script found no dxc (Linux); not the project's code.
     let no_dxc = lines("error: failed to run custom build command for `larp v0.1.0 (/ws/repos/larpcity_larp/apps/larp)`\n  thread 'main' (89128) panicked at apps/larp/build.rs:155:5:\n  replacement shaders:\n  dxc (dxc) did not start: No such file or directory (os error 2); name the compiler in DXC");
     assert!(build_failure_hint(&no_dxc).unwrap().contains("(dxc)"));
+    // #578: MinGW cannot compile MSVC's __try; reported ahead of the missing dxc.
+    let seh = lines("  cargo:warning=d3d12ma/guard.c:28:5: error: '__try' undeclared (first use in this function)\n  dxc (dxc) did not start: No such file or directory (os error 2); name the compiler in DXC");
+    assert!(build_failure_hint(&seh).unwrap().contains("__try"));
     assert!(!cpp_libraries_missing(&lines(
         "LINK : fatal error LNK1104: cannot open file 'target\\release\\victory.exe'"
     )));
@@ -6087,6 +6192,32 @@ fn build_failures_with_a_known_cause_are_explained() {
         build_failure_hint(&lines("warning: unused variable: `off`")),
         None
     );
+}
+
+#[cfg(test)]
+#[test]
+fn a_missing_bundled_library_points_to_its_source_folder() {
+    for diagnostic in [
+        "libdeflate: no sources at third-party/libdeflate-1.27 (set LARP_DEFLATE_SRC)",
+        "libopus: no sources at third-party/opus-1.5.2",
+    ] {
+        let mut log = vec![
+            "error: failed to run custom build command for a project crate".to_owned(),
+            "thread 'main' panicked at crates/audio/build.rs:1:1".to_owned(),
+            format!("  {diagnostic}"),
+        ];
+        let hint = build_failure_hint(&log).unwrap();
+        assert!(hint.contains("no sources at"), "{hint}");
+        assert!(matches!(
+            failed_build(hint, false, false, &log),
+            FailedBuild::TryRelease(_)
+        ));
+        // An update already put the earlier build back. Keep it and show the specific hint.
+        assert_eq!(failed_build(hint, true, false, &log), FailedBuild::Stop);
+        log.push("There is not enough space on the disk. (os error 112)".to_owned());
+        assert!(build_failure_hint(&log).unwrap().contains("drive is full"));
+    }
+    assert_eq!(build_failure_hint(&["no sources at all".to_owned()]), None);
 }
 
 #[cfg(test)]
@@ -11512,6 +11643,21 @@ fn run_download_with(
                 }
                 return Err(msg_str!("The download failed because the connection's security certificate could not be checked. This usually means an antivirus, a firewall or a proxy (at work or school) checks secure connections. Turn off its HTTPS or SSL scanning for a moment, or use another network, then try again.").to_owned());
             }
+            // #581: Windows' own TLS (schannel) failed the handshake itself. Tried once more
+            // with git's OpenSSL, for the rest of the session.
+            Err(_) if tools::schannel_handshake_failed(&lines) && tools::use_openssl_backend() => {
+                job.lock().unwrap().log.push(
+                    "Windows' secure connection (schannel) failed the handshake; trying again with Git's own (OpenSSL).".to_owned(),
+                );
+                ctx.request_repaint();
+                before_retry();
+                tries -= 1;
+                continue;
+            }
+            // #597: Git for Windows' shell could not start its programs.
+            Err(_) if tools::fork_failed(&lines) => {
+                return Err(msg_str!("Git's helper programs could not start (fork failed, 0xC0000142), so the download stopped. This is Windows refusing to start more programs, not the project: usually an antivirus that checks each new program, or too many programs running. Close other programs or restart Windows, allow Git's folder and the launcher's install folder in your antivirus, then try again.").to_owned());
+            }
             Err(error) if tools::transient_network_error(&lines) => error,
             Err(error) => return Err(error),
         };
@@ -11809,14 +11955,26 @@ fn follow_launcher_fps(job: &Arc<Mutex<Job>>, exe: &Path, pid: u32) {
     });
 }
 
+/// Whether `path` runs from the project's install folder or the folder of the program Play starts.
+/// Only then is the project's installed build the build that was measured; for any other program
+/// the session carries no build, so it is never shared as one.
+fn is_from_install(p: &Project, path: &Path) -> bool {
+    let folders = [
+        Some(target_dir(&p.repo)),
+        project_exe(p)
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf)),
+    ];
+    folders
+        .into_iter()
+        .flatten()
+        .any(|dir| runs_from(path, &dir))
+}
+
 /// Tracks a program the player started: samples its memory about every 2 s until it ends or
 /// the player presses Stop (which ends the tracking, never the program). Nothing here starts,
 /// signals or changes the program. Its frame rate is measured from outside (present_fps.rs),
 /// not read from a build's own output, which only a Play sees.
-///
-/// Answers whether the program runs from the project's own install (or the folder of the
-/// program the launcher plays): only then is the project's installed build the build that was
-/// measured. For any other program the session carries no build, so it is never shared as one.
 fn attach(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, pid: u32) -> Result<bool, String> {
     use std::time::{Duration, Instant};
     let program = crate::platform::running_programs()
@@ -11824,18 +11982,10 @@ fn attach(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project, pid: u32) -> Result<boo
         .find(|program| program.pid == pid)
         .ok_or_else(|| "That program is not running any more.".to_owned())?;
     let name = program.name;
-    let from_install = program.path.as_deref().is_some_and(|path| {
-        let folders = [
-            Some(target_dir(&p.repo)),
-            project_exe(p)
-                .ok()
-                .and_then(|exe| exe.parent().map(Path::to_path_buf)),
-        ];
-        folders
-            .into_iter()
-            .flatten()
-            .any(|dir| runs_from(path, &dir))
-    });
+    let from_install = program
+        .path
+        .as_deref()
+        .is_some_and(|path| is_from_install(p, path));
     // The exit code can be read once the program ends, if a handle is held while it runs.
     let exit_watch = crate::platform::ExitWatch::new(pid);
     {
@@ -12024,13 +12174,21 @@ fn a_program_that_answers_in_time_gives_its_output() {
 
 #[test]
 fn a_program_that_never_answers_is_ended_instead_of_waited_for() {
+    // Give output_within the sleeper itself. Killing cmd or sh can leave
+    // its child holding the CI output pipes open for the full minute.
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("ping.exe", &["-n", "60", "127.0.0.1"])
+    } else {
+        ("sleep", &["60"])
+    };
+    let mut slow = Command::new(program);
+    slow.args(args);
+    let limit = std::time::Duration::from_millis(300);
     let started = std::time::Instant::now();
-    let answer = output_within(
-        shell("ping -n 60 127.0.0.1 > nul", "sleep 60"),
-        std::time::Duration::from_millis(300),
-    );
+    let answer = output_within(slow, limit);
+    let elapsed = started.elapsed();
     assert_eq!(answer, None);
-    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    assert!(elapsed >= limit && elapsed < std::time::Duration::from_secs(20));
 }
 
 #[test]
@@ -12192,13 +12350,51 @@ fn run_with_output(
     let (out, err) = (child.stdout.take(), child.stderr.take());
     let filter = Arc::new(filter);
     let live = job.lock().unwrap().dev_live.clone();
+    // Cargo prints nothing while its last crate compiles (several minutes the first time):
+    // every 60 s of silence in the Compiling phase the log says it is still working.
+    let quiet_since = Arc::new(Mutex::new(std::time::Instant::now()));
+    let beat_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let beat = {
+        let (job, ctx) = (job.clone(), ctx.clone());
+        let (quiet_since, done) = (quiet_since.clone(), beat_done.clone());
+        std::thread::spawn(move || {
+            let mut last_beat = std::time::Instant::now();
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let quiet = quiet_since.lock().unwrap().elapsed();
+                if quiet < std::time::Duration::from_secs(60)
+                    || last_beat.elapsed() < std::time::Duration::from_secs(60)
+                {
+                    continue;
+                }
+                let mut guard = job.lock().unwrap();
+                let compiling = guard
+                    .progress
+                    .view()
+                    .is_some_and(|p| p.phase == crate::progress::Phase::Compiling);
+                if compiling {
+                    let secs = quiet.as_secs();
+                    guard.log.push(format!(
+                        "   ... still compiling, {}:{:02} since Cargo last printed anything (the last crate is the slowest; this is normal)",
+                        secs / 60,
+                        secs % 60
+                    ));
+                    last_beat = std::time::Instant::now();
+                    drop(guard);
+                    ctx.request_repaint();
+                }
+            }
+        })
+    };
     let pipe = |r: Box<dyn std::io::Read + Send>, filter_stdout: bool| {
         let (job, ctx) = (job.clone(), ctx.clone());
         let filter = filter.clone();
         let live = live.clone();
         let harness = harness.clone();
+        let quiet_since = quiet_since.clone();
         std::thread::spawn(move || {
             for segment in crate::progress::Segments::new(r) {
+                *quiet_since.lock().unwrap() = std::time::Instant::now();
                 // A line the program redraws in place (git's and Cargo's progress): its count only.
                 if segment.redraw {
                     if job.lock().unwrap().progress.observe(&segment.text) {
@@ -12297,6 +12493,8 @@ fn run_with_output(
     for t in [a, b].into_iter().flatten() {
         let _ = t.join();
     }
+    beat_done.store(true, std::sync::atomic::Ordering::Relaxed);
+    let _ = beat.join();
     // The session stays with the job until the Play ends (a restart adds to it): see finish_session.
     let mut j = job.lock().unwrap();
     if let Some(session) = &j.session {
