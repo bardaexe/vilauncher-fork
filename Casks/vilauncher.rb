@@ -1,6 +1,6 @@
 cask "vilauncher" do
-  version "2.5.5"
-  sha256 "728ba33f67f212123f7b2ee44ccd8313a3233586a86aef521a324053bd5e17d8"
+  version "2.5.6"
+  sha256 "ac4ebc1c085a07a4919788ca7e39e9ebf299c22d32469a5533e35567ded443a7"
 
   url "https://github.com/dazacode/vilauncher/releases/download/v#{version}/VILauncher_#{version}_universal.dmg"
   name "VILauncher"
